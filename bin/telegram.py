@@ -15,13 +15,14 @@ import subprocess
 
 from datetime import datetime
 from hashlib import sha256
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 # from libretranslatepy import LibreTranslateAPI
 
 from telethon import TelegramClient, events
 # from telethon import helpers
-from telethon.utils import parse_username
+from telethon.utils import get_input_peer, get_peer_id, parse_username
 
 from telethon.tl.functions.channels import JoinChannelRequest, LeaveChannelRequest, GetChannelRecommendationsRequest
 from telethon.tl.functions.messages import GetForumTopicsRequest
@@ -40,7 +41,7 @@ from telethon.tl.functions.channels import GetFullChannelRequest  # channel='use
 from telethon.tl.functions.messages import CheckChatInviteRequest, ImportChatInviteRequest
 from telethon.tl.functions.contacts import SearchRequest
 from telethon.tl.types.messages import ChatsSlice
-from telethon.tl.functions.chatlists import CheckChatlistInviteRequest
+from telethon.tl.functions.chatlists import CheckChatlistInviteRequest, JoinChatlistInviteRequest
 from telethon.tl.types.chatlists import ChatlistInvite, ChatlistInviteAlready
 
 # errors
@@ -175,6 +176,23 @@ def is_valid_username(username):
 
 def is_valid_join_hash(invite_hash):  # TODO ######################################
     return invite_hash, 'invite'
+
+def parse_addlist(value):
+    """Extract the case-sensitive slug from a Telegram shared folder link or raw slug."""
+    value = value.strip()
+    if re.fullmatch(r'[A-Za-z0-9_-]+', value):
+        return value
+
+    link = urlsplit(value if '://' in value else '//' + value)
+    if link.scheme == 'tg' and link.netloc == 'addlist' and not link.path:
+        slugs = parse_qs(link.query, keep_blank_values=True).get('slug', [])
+        if len(slugs) == 1 and re.fullmatch(r'[A-Za-z0-9_-]+', slugs[0]):
+            return slugs[0]
+    elif link.scheme in ('', 'http', 'https') and link.netloc.lower() in ('t.me', 'telegram.me', 'telegram.dog'):
+        match = re.fullmatch(r'/addlist/([A-Za-z0-9_-]+)/?', link.path)
+        if match:
+            return match.group(1)
+    raise ValueError('Expected a Telegram addlist link or folder slug')
 
 def _parse_entity(entity):
     entity = entity.lower()
@@ -379,7 +397,10 @@ class TGFeeder:
                 meta_discussion = await self.join_chat(chat=chat_full['discussion']['chat'], discussion=False)
                 return meta_discussion
 
-    async def join_chat(self, chat=None, invite=None, discussion=True):
+    async def join_chat(self, chat=None, invite=None, discussion=True, addlist=None):
+        if addlist is not None:
+            return await self.join_addlist(addlist)
+
         # join a public chat/channel
         # channel are a special form of chat
         if chat:
@@ -702,7 +723,56 @@ class TGFeeder:
             sys.exit(0)
         return entities
 
-    # TODO LIST / JOIN NEW ADDED CHATS
+    def _log_chatlist_error(self, error):
+        if error.message == 'INVITE_SLUG_EMPTY':
+            self.logger.error('The specified chat folder link is empty.')
+        elif error.message == 'INVITE_SLUG_EXPIRED':
+            self.logger.error('The specified chat folder link has expired or is invalid.')
+        elif error.message == 'CHATLISTS_TOO_MUCH':
+            self.logger.error('You have reached the limit for shared chat folders.')
+        else:
+            self.logger.error(str(error))
+
+    async def join_addlist(self, addlist):
+        """Join the available chats in a shared folder, or only missing chats on repeat imports."""
+        try:
+            slug = parse_addlist(addlist)
+        except ValueError as error:
+            self.logger.error(str(error))
+            return None
+
+        try:
+            invite = await self.client(CheckChatlistInviteRequest(slug=slug))
+            peers = invite.missing_peers if isinstance(invite, ChatlistInviteAlready) else invite.peers
+            if not peers:
+                return []
+
+            # The invite's chats may also contain already joined or forbidden channels.
+            chats = {get_peer_id(chat): chat for chat in invite.chats}
+            selected = {}
+            for peer in peers:
+                if not isinstance(peer, (PeerChat, PeerChannel)):
+                    continue
+                peer_id = get_peer_id(peer)
+                if peer_id not in chats:
+                    chats[peer_id] = await self.get_entity(peer, r_obj=True, load_dialog=False)
+                chat = chats[peer_id]
+                if not isinstance(chat, (Chat, Channel)):
+                    self.logger.warning('Skipping unavailable chat %s', peer_id)
+                    continue
+                try:
+                    selected[peer_id] = get_input_peer(chat)
+                except TypeError:
+                    self.logger.warning('Skipping chat %s without a usable access hash', peer_id)
+
+            if not selected:
+                return []
+            updates = await self.client(JoinChatlistInviteRequest(slug=slug, peers=list(selected.values())))
+            chats.update((get_peer_id(chat), chat) for chat in getattr(updates, 'chats', []))
+            return [self._unpack_get_chat(chats[peer_id]) for peer_id in selected]
+        except BadRequestError as error:
+            self._log_chatlist_error(error)
+
     async def get_chats_folder_list(self, folder_code):  # TODO Check slug length ???
         meta = {'chats': []}
         try:
@@ -723,7 +793,7 @@ class TGFeeder:
 
             elif isinstance(c_list, ChatlistInviteAlready):
                 # local ID: c_list.filter_id
-                for peers in c_list.missing_peers:  # TODO LIST / JOIN NEW ADDED CHATS
+                for peers in c_list.missing_peers:
                     chat_meta = await self.get_entity(peers, load_dialog=False)
                     if not chat_meta:
                         chat_meta = self._unpack_peer(peers)
@@ -738,12 +808,7 @@ class TGFeeder:
                 # print(c_list.users)
 
         except BadRequestError as e:
-            if e.message == 'INVITE_SLUG_EMPTY':
-                self.logger.error(f'The specified chat folder/list is empty.')
-            elif e.message == 'INVITE_SLUG_EXPIRED':
-                self.logger.error(f'The specified chat folder/list has expired or is invalid.')
-            else:
-                self.logger.error(str(e))
+            self._log_chatlist_error(e)
             sys.exit(0)
         return meta
 

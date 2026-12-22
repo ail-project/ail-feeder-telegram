@@ -8,7 +8,7 @@ import sys
 import os
 # import time
 
-from telegram import TGFeeder
+from telegram import TGFeeder, parse_addlist
 from pyail import PyAIL
 
 dir_path = os.path.dirname(os.path.realpath(__file__))
@@ -121,6 +121,13 @@ def load_config_file(config_path, force_stdout=False):
     return conf
 
 
+def _addlist_arg(value):
+    try:
+        return parse_addlist(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
 def _create_messages_subparser(subparser):
     subparser.add_argument('--replies', action='store_true', help='Get replies')
     subparser.add_argument('--media', action='store_true', help='Download medias')  # TODO Limit size
@@ -144,9 +151,11 @@ if __name__ == '__main__':
 
     list_chats_parser = subparsers.add_parser('chats', help='List all joined chats', parents=[parent_parser])
 
-    join_chat_parser = subparsers.add_parser('join', help='Join a chat by its id, username or with a hash invite', parents=[parent_parser])
-    join_chat_parser.add_argument('-n', '--name', type=str, help='Id, hash or username of the chat to join')
-    join_chat_parser.add_argument('-i', '--invite', type=str, help='Invite hash of the chat to join')
+    join_chat_parser = subparsers.add_parser('join', help='Join a chat or shared chat folder', parents=[parent_parser])
+    join_method = join_chat_parser.add_mutually_exclusive_group(required=True)
+    join_method.add_argument('-n', '--name', help='ID or username of the chat to join')
+    join_method.add_argument('-i', '--invite', help='Invite hash of the chat to join')
+    join_method.add_argument('-a', '--addlist', type=_addlist_arg, help='Telegram folder link or slug to join all available chats')
 
     get_chat_users_parser = subparsers.add_parser('leave', help='Leave a chat', parents=[parent_parser])
     get_chat_users_parser.add_argument('chat_id', help='ID, hash or username of the chat to leave')
@@ -232,20 +241,13 @@ if __name__ == '__main__':
             _json_print(r)
             tg.client.disconnect()
         elif args.command == 'join':
-            if not args.name and not args.invite:
-                join_chat_parser.print_help()
-                sys.exit(0)
-            if args.name:
-                chat = args.name
-            else:
-                chat = None
-            if args.invite:
-                invite = args.invite
-            else:
-                invite = None
-            r = loop.run_until_complete(tg.join_chat(chat=chat, invite=invite))
-            _json_print(r)
-            tg.client.disconnect()
+            try:
+                r = loop.run_until_complete(tg.join_chat(chat=args.name, invite=args.invite, addlist=args.addlist))
+                _json_print(r)
+                if args.addlist is not None and r is None:
+                    sys.exit(1)
+            finally:
+                tg.client.disconnect()
         elif args.command == 'leave':
             chat = args.chat_id
             r = loop.run_until_complete(tg.leave_chat(chat=chat))

@@ -48,9 +48,10 @@ You can use this API ID and hash with any phone number or even for bot accounts
 
 feeder.py
 * chats ( List all joined chats_ )
-* join ( _Join a chat by its name or invite hash_ )
+* join ( _Join a chat or a shared chat folder_ )
   * --name [Chat name] ( _chat name/username_ )
   * --invite [Invite Hash] ( _chat invite hash_ )
+  * --addlist [Link or slug] ( _join the available chats in a shared Telegram folder_ )
 * leave [Channel] ( _Leave a Chat_ )
 * check [Invite Hash] ( _Check an invite hash/chat without joining_ )
 * messages [Chat ID/username] ( _Get all messages from a chat_ )
@@ -61,6 +62,7 @@ feeder.py
   * --media ( _Download medias_ )
   * --save_dir ( _Directory to save downloaded medias_ )
 * message [Chat ID/username] [Message ID] ( _Get a message from a chat_ )
+  * --stdout ( _Print processed messages as JSON lines without connecting or sending to AIL; diagnostics go to stderr_ )
   * --replies ( _Get replies_ )
   * --mark_as_read ( _Mark message as read_ )
   * --media ( _Download medias_ )
@@ -83,6 +85,20 @@ python3 bin/feeder.py join -i INVITE_HASH
 ```
 Channels can also be joined from the mobile application on Apple or Android.
 Once the script is re-run, the newly joined channel will be added to the messages queue.
+
+### Joining a shared folder
+
+Use `--addlist` (or `-a`) to join all accessible chats in a Telegram folder. Pass the
+folder link or the case-sensitive slug at the end of the link.
+
+```bash
+python3 bin/feeder.py join --addlist https://t.me/addlist/FOLDER_SLUG
+python3 bin/feeder.py join -a FOLDER_SLUG
+```
+
+Telegram links such as `tg://addlist?slug=FOLDER_SLUG` also work. Running the command
+again joins only missing chats. The command prints a JSON list of chat metadata,
+or `[]` when there are no chats to add.
 
 ## Leaving Channels
 ```bash
