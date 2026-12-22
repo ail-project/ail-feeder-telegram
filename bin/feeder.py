@@ -150,6 +150,7 @@ if __name__ == '__main__':
     subparsers = parser.add_subparsers(dest='command')
 
     list_chats_parser = subparsers.add_parser('chats', help='List all joined chats', parents=[parent_parser])
+    subparsers.add_parser('folders', help='List shared folders joined by this account and their chat IDs', parents=[parent_parser])
 
     join_chat_parser = subparsers.add_parser('join', help='Join a chat or shared chat folder', parents=[parent_parser])
     join_method = join_chat_parser.add_mutually_exclusive_group(required=True)
@@ -236,10 +237,12 @@ if __name__ == '__main__':
         loop.run_until_complete(tg.monitor_chats(download=download, save_dir=save_dir))
         tg.client.run_until_disconnected()
     else:
-        if args.command == 'chats':
-            r = loop.run_until_complete(tg.get_chats())
-            _json_print(r)
-            tg.client.disconnect()
+        if args.command in ('chats', 'folders'):
+            try:
+                listing = tg.get_chats() if args.command == 'chats' else tg.get_joined_folders()
+                _json_print(loop.run_until_complete(listing))
+            finally:
+                tg.client.disconnect()
         elif args.command == 'join':
             try:
                 r = loop.run_until_complete(tg.join_chat(chat=args.name, invite=args.invite, addlist=args.addlist))

@@ -25,9 +25,10 @@ from telethon import TelegramClient, events
 from telethon.utils import get_input_peer, get_peer_id, parse_username
 
 from telethon.tl.functions.channels import JoinChannelRequest, LeaveChannelRequest, GetChannelRecommendationsRequest
-from telethon.tl.functions.messages import GetForumTopicsRequest
+from telethon.tl.functions.messages import GetDialogFiltersRequest, GetForumTopicsRequest
 
 from telethon.tl.types import Channel, User, ChannelParticipantsAdmins, PeerUser, PeerChat, PeerChannel, ForumTopicDeleted
+from telethon.tl.types import DialogFilterChatlist
 from telethon.tl.types import InputPeerChat, InputPeerChannel, InputPeerUser
 from telethon.tl.types import MessageEntityUrl, MessageEntityTextUrl, MessageEntityMention, MessageEntityMentionName, MessageService
 from telethon.tl.types import ReactionEmoji, ReactionCustomEmoji, ReactionPaid
@@ -722,6 +723,23 @@ class TGFeeder:
             self.logger.error(f'A timeout occurred while fetching data from the worker')
             sys.exit(0)
         return entities
+
+    async def get_joined_folders(self):
+        """List the account's shared folders and the group and channel IDs in each."""
+        result = await self.client(GetDialogFiltersRequest())
+        folders = []
+        for folder in result.filters:
+            if not isinstance(folder, DialogFilterChatlist):
+                continue
+
+            # Pinned chats can also appear in include_peers. Keep them first.
+            chat_ids = dict.fromkeys(
+                get_peer_id(peer, add_mark=False)
+                for peer in folder.pinned_peers + folder.include_peers
+                if isinstance(peer, (InputPeerChat, InputPeerChannel))
+            )
+            folders.append({'id': folder.id, 'name': folder.title.text, 'chat_ids': list(chat_ids)})
+        return folders
 
     def _log_chatlist_error(self, error):
         if error.message == 'INVITE_SLUG_EMPTY':

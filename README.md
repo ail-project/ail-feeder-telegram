@@ -48,6 +48,7 @@ You can use this API ID and hash with any phone number or even for bot accounts
 
 feeder.py
 * chats ( List all joined chats_ )
+* folders ( _List shared folders joined by this account and their chat IDs_ )
 * join ( _Join a chat or a shared chat folder_ )
   * --name [Chat name] ( _chat name/username_ )
   * --invite [Invite Hash] ( _chat invite hash_ )
@@ -99,6 +100,23 @@ python3 bin/feeder.py join -a FOLDER_SLUG
 Telegram links such as `tg://addlist?slug=FOLDER_SLUG` also work. Running the command
 again joins only missing chats. The command prints a JSON list of chat metadata,
 or `[]` when there are no chats to add.
+
+### Listing joined folders
+
+```bash
+python3 bin/feeder.py folders
+```
+
+This command lists the account's shared folders, including those joined on other
+devices. It skips personal folders and returns `[]` if there are no shared folders.
+Each entry includes the folder ID, its current name, and the IDs of its groups
+and channels. The IDs match those from `join --addlist`, with pinned chats first.
+
+```json
+[
+    {"id": 2, "name": "News", "chat_ids": [123456789, 987654321]}
+]
+```
 
 ## Leaving Channels
 ```bash
