@@ -1,0 +1,13 @@
+[project]
+name = "ail-feeder-telegram"
+version = "0.1.0"
+description = "Telegram feeder for the AIL framework"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "cryptg",
+    "libretranslatepy",
+    "pyail",
+    "python-magic",
+    "telethon>=1.42,<2",
+]
