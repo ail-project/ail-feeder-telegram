@@ -9,16 +9,28 @@ External telegram feeder for AIL framework (with an automated user account)
 
 ## Install
 
+Install the system dependencies on Debian or Ubuntu.
+
 ```bash
 sudo apt-get install libmagic1 ghostscript exiftool qpdf
 ```
 
-- Install python3 dependencies:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run the
+following commands from the repository root. uv creates a local `.venv` with
+Python 3.11 or newer and installs the latest compatible dependencies.
+
 ```bash
-pip3 install -U -r requirements.txt
+uv sync --upgrade
+uv run bin/feeder.py --help
 ```
 
-- Copy config file:
+Run `uv sync --upgrade` again to update an existing installation.
+
+To use pip instead, run `python3 -m pip install -U -r requirements.txt` in your
+virtual environment and replace `uv run` with `python3` in the examples below.
+
+For a new installation, copy the sample configuration and edit `etc/conf.cfg`.
+
 ```bash
 cp etc/conf.cfg.sample etc/conf.cfg
 ```
@@ -79,10 +91,10 @@ feeder.py
 
 ## Joining Channels
 ```bash
-python3 bin/feeder.py join -n CHANNEL_USERNAME 
+uv run bin/feeder.py join -n CHANNEL_USERNAME
 ```
 ```bash
-python3 bin/feeder.py join -i INVITE_HASH 
+uv run bin/feeder.py join -i INVITE_HASH
 ```
 Channels can also be joined from the mobile application on Apple or Android.
 Once the script is re-run, the newly joined channel will be added to the messages queue.
@@ -93,8 +105,8 @@ Use `--addlist` (or `-a`) to join all accessible chats in a Telegram folder. Pas
 folder link or the case-sensitive slug at the end of the link.
 
 ```bash
-python3 bin/feeder.py join --addlist https://t.me/addlist/FOLDER_SLUG
-python3 bin/feeder.py join -a FOLDER_SLUG
+uv run bin/feeder.py join --addlist https://t.me/addlist/FOLDER_SLUG
+uv run bin/feeder.py join -a FOLDER_SLUG
 ```
 
 Telegram links such as `tg://addlist?slug=FOLDER_SLUG` also work. Running the command
@@ -104,7 +116,7 @@ or `[]` when there are no chats to add.
 ### Listing joined folders
 
 ```bash
-python3 bin/feeder.py folders
+uv run bin/feeder.py folders
 ```
 
 This command lists the account's shared folders, including those joined on other
@@ -120,14 +132,14 @@ and channels. The IDs match those from `join --addlist`, with pinned chats first
 
 ## Leaving Channels
 ```bash
-python3 bin/feeder.py leave CHANNEL_USERNAME/CHANNEL_ID 
+uv run bin/feeder.py leave CHANNEL_USERNAME/CHANNEL_ID
 ```
 Channels can also be left from the mobile application on Apple or Android.
 If you leave a channel whilst the script is running there will likely be an exception error.
 
 ## Get all Channels
 ```bash
-python3 bin/feeder.py chats 
+uv run bin/feeder.py chats
 ```
 Running this action will export a python list of channel IDs your Telegram account has joined.
 
@@ -135,10 +147,10 @@ If you join too many channels, too quickly, you might experience a waiting perio
 
 ## Get Channel Messages
 ```bash
-python3 bin/feeder.py messages CHANNEL_USERNAME/CHANNEL_ID
+uv run bin/feeder.py messages CHANNEL_USERNAME/CHANNEL_ID
 ```
 
 ## MONITOR Messages from all Joined Channels
 ```bash
-python3 bin/feeder.py monitor
+uv run bin/feeder.py monitor
 ```
